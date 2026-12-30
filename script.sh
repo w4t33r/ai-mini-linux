@@ -26,38 +26,47 @@
 ORIG_PATH="$PATH"
 PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
 
-# Färger och clear används bara i en terminal (-t 1 = stdout är en terminal).
-# Då blir data.txt ren text utan färgkoder.
 if [ -t 1 ]; then
+    CYAN='\033[0;36m'
     GREEN='\033[0;32m'
     YELLOW='\033[0;33m'
     RESET='\033[0m'
-    clear
 else
+    CYAN=''
     GREEN=''
     YELLOW=''
     RESET=''
 fi
 
-# Skriver ut en huvudrubrik
 rubrik() {
-    echo -e "\n${GREEN}[+] $1${RESET}"
+    printf '\n%b[+] %s%b\n' "$GREEN" "$1" "$RESET"
 }
 
-# Skriver ut en underrubrik
 info() {
-    echo -e "\n${YELLOW}[*] $1${RESET}"
+    printf '\n%b[*] %s%b\n' "$YELLOW" "$1" "$RESET"
 }
 
-# Kontrollerar om ett kommando finns på systemet
 finns() {
     command -v "$1" > /dev/null 2>&1
 }
 
-echo -e "${YELLOW}=================================================="
-echo " SYSTEMINFO - LINUX"
-echo " Körs av: $(id -un) | Datum: $(date '+%Y-%m-%d %H:%M:%S')"
-echo -e "==================================================${RESET}"
+print_banner() {
+    printf '%b' "$CYAN"
+    cat << 'EOF'
+  __  __ _       _       _     _
+ |  \/  (_)_ __ (_)     | |   (_)_ __  _   ___  __
+ | |\/| | | '_ \| |_____| |   | | '_ \| | | \ \/ /
+ | |  | | | | | | |_____| |___| | | | | |_| |>  <
+ |_|  |_|_|_| |_|_|     |_____|_|_| |_|\__,_/_/\_\
+EOF
+    printf '%b' "$YELLOW"
+    printf ' ==================================================\n'
+    printf '  SYSTEMINFO - LINUX RECON\n'
+    printf '  Körs av: %s | Datum: %s\n' "$(id -un)" "$(date '+%Y-%m-%d %H:%M:%S')"
+    printf ' ==================================================%b\n' "$RESET"
+}
+
+print_banner
 
 # --------------------------------------------------
 # 1. ANVÄNDARE
@@ -237,4 +246,4 @@ else
     echo "${osakra:-Inga hittades}"
 fi
 
-echo -e "\n${GREEN}[+] Insamlingen är klar${RESET}"
+printf '\n%b[+] Insamlingen är klar%b\n' "$GREEN" "$RESET"
