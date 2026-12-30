@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #
 # Detta skript samlar in grundläggande systeminformation (RECON)
 #
@@ -69,6 +69,14 @@ EOF
 print_banner
 
 # --------------------------------------------------
+# 0. DATA COLLECTION SCOPE
+# --------------------------------------------------
+rubrik "DATA COLLECTION SCOPE"
+printf 'Mode:     Read-only host reconnaissance (no system changes)\n'
+printf 'Logged:   Users, OS/kernel, hardware, network, services, misconfigurations\n'
+printf 'Excluded: Passwords, hashes, private keys, tokens, personal user files\n'
+
+# --------------------------------------------------
 # 1. ANVÄNDARE
 # --------------------------------------------------
 rubrik "ANVÄNDARE"
@@ -77,16 +85,23 @@ info "Aktuell användare och grupper"
 id
 
 info "Konton med inloggningsskal"
-# sh$ = raden slutar på "sh" (bash, sh, zsh). Fält 1 = namn, 3 = UID, 7 = skal.
 grep "sh$" /etc/passwd | cut -d: -f1,3,7
 
 info "Inloggade just nu"
-inloggade=$(who)
-echo "${inloggade:-Inga hittades}"
+if finns who; then
+    inloggade=$(who)
+    printf '%s\n' "${inloggade:-Inga hittades}"
+else
+    printf 'who finns inte på systemet\n'
+fi
 
 info "Sudo-rättigheter för aktuell användare"
-# -n = fråga aldrig efter lösenord, annars skulle skriptet stanna här
-sudo -n -l 2> /dev/null || echo "Kan inte visas utan lösenord (testa: sudo -l)"
+# -n prevents interactive password prompts
+if finns sudo; then
+    sudo -n -l 2> /dev/null || printf 'Kan inte visas utan lösenord (testa: sudo -l)\n'
+else
+    printf 'sudo är inte installerat\n'
+fi
 
 # --------------------------------------------------
 # 2. PROGRAM / SYSTEM
@@ -94,7 +109,7 @@ sudo -n -l 2> /dev/null || echo "Kan inte visas utan lösenord (testa: sudo -l)"
 rubrik "PROGRAM / SYSTEM"
 
 info "Kernel och arkitektur"
-uname -a
+uname -srm
 
 info "Distribution"
 if [ -r /etc/os-release ]; then
@@ -126,16 +141,31 @@ fi
 rubrik "HÅRDVARA"
 
 info "Processor"
-# /proc/cpuinfo finns även på gamla system som saknar lscpu
-grep -m 1 "model name" /proc/cpuinfo | cut -d: -f2 | sed 's/^ *//'
-echo "Antal kärnor/trådar: $(grep -c '^processor' /proc/cpuinfo)"
+# /proc/cpuinfo works even on older systems that lack lscpu
+if [ -r /proc/cpuinfo ]; then
+    cpu_model=$(grep -m 1 "model name" /proc/cpuinfo | cut -d: -f2 | sed 's/^ *//')
+    printf '%s\n' "${cpu_model:-Okänd modell}"
+    printf 'Antal kärnor/trådar: %s\n' "$(grep -c '^processor' /proc/cpuinfo)"
+else
+    printf '/proc/cpuinfo kan inte läsas\n'
+fi
 
 info "Minne (MB)"
-# -m i stället för -h, eftersom äldre versioner av free saknar -h
-free -m
+# -m instead of -h because older versions of free lack -h
+if finns free; then
+    free -m
+elif [ -r /proc/meminfo ]; then
+    head -n 5 /proc/meminfo
+else
+    printf 'Varken free eller /proc/meminfo är tillgängligt\n'
+fi
 
 info "Diskutrymme"
-df -h /
+if finns df; then
+    df -h /
+else
+    printf 'df finns inte på systemet\n'
+fi
 
 # --------------------------------------------------
 # 4. NÄTVERK
@@ -184,9 +214,11 @@ else
 fi
 
 info "Program som körs som root"
-# $1 = användare, $11 = kommando. Kernel-trådar står inom [ ] och hoppas över.
-# sort -u = visa varje program en gång
-ps aux | awk '$1 == "root" && $11 !~ /^\[/ {print $11}' | sort -u
+if finns ps; then
+    ps aux | awk '$1 == "root" && $11 !~ /^\[/ {print $11}' | sort -u
+else
+    printf 'ps finns inte på systemet\n'
+fi
 
 # --------------------------------------------------
 # 6. FELKONFIGURATIONER OCH MÖJLIGA SÅRBARHETER
@@ -237,13 +269,13 @@ info "Osäkra mappar i PATH [LinPEAS]"
 if [ "$(id -u)" -eq 0 ]; then
     echo "Hoppas över: root kan skriva överallt, kör som vanlig användare"
 else
-    osakra=$(echo "$ORIG_PATH" | tr ':' '\n' | while read -r mapp; do
+    osakra=$(printf '%s\n' "$ORIG_PATH" | tr ':' '\n' | while IFS= read -r mapp; do
         case "$mapp" in
-            /*) [ -w "$mapp" ] && echo "Skrivbar: $mapp" ;;
-            *)  echo "Relativ sökväg: ${mapp:-(tom = aktuell mapp)}" ;;
+            /*) [ -w "$mapp" ] && printf 'Skrivbar: %s\n' "$mapp" ;;
+            *)  printf 'Relativ sökväg: %s\n' "${mapp:-(tom = aktuell mapp)}" ;;
         esac
     done)
-    echo "${osakra:-Inga hittades}"
+    printf '%s\n' "${osakra:-Inga hittades}"
 fi
 
 printf '\n%b[+] Insamlingen är klar%b\n' "$GREEN" "$RESET"
